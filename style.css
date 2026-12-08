@@ -27,3 +27,42 @@ button:active{transform:translateY(3px);box-shadow:0 2px 0 #b98219}
 .stat strong{display:block;color:#ffd43b;font-size:18px;margin-top:3px}
 .stat span{font-size:9px;color:#c5cdd2;letter-spacing:.12em}
 @media(min-width:700px){#shell{border-radius:18px}}
+
+.menu-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.menu-buttons button {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 14px;
+  background: #F5DFA0;
+  color: #343941;
+  border: 1px solid #fff0c7;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  box-shadow: 0 4px 0 #cbb77f;
+  transition: .15s ease;
+}
+
+.menu-buttons button:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #cbb77f;
+}
+
+#panel {
+  background: linear-gradient(155deg,#414b56,#303741);
+  border: 1px solid #f5dfa033;
+}
+
+h1 {
+  color: #F5DFA0;
+}
+
+.logo {
+  background: linear-gradient(145deg,#fff0c7,#F5DFA0);
+}
