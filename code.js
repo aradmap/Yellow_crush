@@ -303,3 +303,37 @@ canvas.addEventListener('pointermove',e=>{if(pointerDown)setTarget(e.clientX);})
 canvas.addEventListener('pointerup',()=>pointerDown=false);canvas.addEventListener('pointercancel',()=>pointerDown=false);
 window.addEventListener('keydown',e=>{if(!running)return;if(e.key==='ArrowLeft'||e.key==='a')player.target-=54;if(e.key==='ArrowRight'||e.key==='d')player.target+=54;player.target=Math.max(road.x+player.w*.55,Math.min(road.x+road.w-player.w*.55,player.target));});
 })();
+
+document.getElementById('help').addEventListener('click',()=>{
+  headline.textContent='HOW TO PLAY';
+  message.hidden=false;
+  message.textContent='Move left and right to avoid traffic. Pass obstacles and increase your score!';
+  startBtn.textContent='BACK TO MENU';
+  startBtn.onclick=()=>{
+    startBtn.onclick=null;
+    showMainMenu();
+  };
+  overlay.style.display='grid';
+});
+
+document.getElementById('settings').addEventListener('click',()=>{
+  headline.textContent='SETTINGS';
+  message.hidden=false;
+  message.textContent='Sound settings are coming soon!';
+  overlay.style.display='grid';
+});
+
+document.getElementById('bestScore').addEventListener('click',()=>{
+  headline.textContent='BEST SCORE';
+  message.hidden=false;
+  message.textContent='Your best score: '+toFa(best);
+  overlay.style.display='grid';
+});
+
+function showMainMenu(){
+  headline.textContent='YELLOW RUSH';
+  message.hidden=true;
+  startBtn.textContent='START GAME';
+  overlay.style.display='grid';
+}
+
