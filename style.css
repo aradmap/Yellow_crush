@@ -27,3 +27,7 @@ button:active{transform:translateY(3px);box-shadow:0 2px 0 #b98219}
 .stat strong{display:block;color:#ffd43b;font-size:18px;margin-top:3px}
 .stat span{font-size:9px;color:#c5cdd2;letter-spacing:.12em}
 @media(min-width:700px){#shell{border-radius:18px}}
+
+.weather-pill{color:#ffe7a0;font-weight:800;letter-spacing:.06em;white-space:nowrap}
+#hud{gap:6px}
+@media(max-width:360px){.pill{padding:8px 9px;font-size:10px}.pill b{font-size:13px}}

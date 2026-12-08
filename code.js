@@ -14,6 +14,8 @@ const shell=document.getElementById('shell'),scoreEl=document.getElementById('sc
 const overlay=document.getElementById('overlay'),headline=document.getElementById('headline'),message=document.getElementById('message'),startBtn=document.getElementById('start'),levelTag=document.getElementById('levelTag'),levelToast=document.getElementById('levelToast'),menuBest=document.getElementById('menuBest'),recordBadge=document.getElementById('recordBadge');
 let W=480,H=854,dpr=1,road={x:38,w:404},player={x:240,y:720,w:33,h:66,target:240,damaged:false};
 let running=false,score=0,best=Number(localStorage.getItem('yellowCarBest')||0),speed=195,roadOffset=0,spawnTimer=0,rows=[],particles=[],last=0,shake=0,pointerDown=false,level=1,levelToastTimer=0,previousGap=null,previousGapIndex=3,previousGapPattern=[],rowSpacing=440;
+let nightMix=0,nightTarget=0,weatherPhase=0;
+const weatherTag=document.getElementById('weatherTag');
 bestEl.textContent=toFa(best);menuBest.textContent=toFa(best);
 const colors=['#e96a61','#568fc4','#55aaa1','#668d69','#987db6','#d88a55','#e9e4d7','#914e58','#647d91','#bd765e','#7196a0','#8c8b72'];
 const types=['hatch','sedan','old','suv','vintage'];
@@ -43,6 +45,7 @@ function drawRoad(){
  for(let lane=1;lane<=2;lane++){let x=road.x+road.w*lane/3-4;for(let y=-period+(roadOffset%period);y<H+period;y+=period){roundedRect(ctx,x,y,8,dashH,2);ctx.fill();}}
  // shoulder glints
  ctx.fillStyle='#8b9298';ctx.globalAlpha=.18;ctx.fillRect(road.x+5,0,2,H);ctx.fillRect(road.x+road.w-7,0,2,H);ctx.globalAlpha=1;
+ if(nightMix>.001){ctx.fillStyle='rgba(8,15,34,'+(nightMix*.48)+')';ctx.fillRect(road.x,0,road.w,H);}
 }
 function carShape(c,x,y,w,h,color,kind,damage=0,tilt=0,playerCar=false){
  c.save();c.translate(x,y);c.rotate(tilt);c.scale(w/60,h/108);
@@ -105,22 +108,23 @@ function spawnRow(){
   const holeRanges = level<=5 ? [2,3] :
                      level<=12 ? [2,3] :
                      level<=20 ? [1,2] : [1,2];
-  const holeCount=Math.min(slotCount-2,
+  // The outside lanes are never open: traffic always blocks both road edges.
+  const innerSlots=Array.from({length:slotCount-2},(_,i)=>i+1);
+  const holeCount=Math.min(innerSlots.length,
     holeRanges[0]+Math.floor(Math.random()*(holeRanges[1]-holeRanges[0]+1)));
   let candidates=[];
   function chooseCombos(start,chosen){
     if(chosen.length===holeCount){candidates.push(chosen.slice());return;}
-    for(let i=start;i<slotCount;i++){
-      chosen.push(i);chooseCombos(i+1,chosen);chosen.pop();
+    for(let i=start;i<innerSlots.length;i++){
+      chosen.push(innerSlots[i]);chooseCombos(i+1,chosen);chosen.pop();
     }
   }
   chooseCombos(0,[]);
-  // Keep a reachable opening near the previous row, but vary the pattern.
   let valid=candidates.filter(pattern=>{
-    if(!previousGapPattern.length) return true;
+    if(!previousGapPattern.length)return true;
     return pattern.some(g=>previousGapPattern.some(old=>Math.abs(g-old)<=2));
   });
-  if(!valid.length) valid=candidates;
+  if(!valid.length)valid=candidates;
   let openSlots=valid[Math.floor(Math.random()*valid.length)].slice().sort((a,b)=>a-b);
   previousGapPattern=openSlots.slice();
   previousGapIndex=openSlots[Math.floor(Math.random()*openSlots.length)];
@@ -135,7 +139,7 @@ function spawnRow(){
     rows.push({
       x:px,y:y+(Math.random()-.5)*2,
       w:carW*(.96+Math.random()*.04),h:carH,
-      color:col,kind,damage,tilt:(Math.random()-.5)*.10
+      color:col,kind,damage,tilt:(Math.random()-.5)*.10,signalSide:Math.random()<.5?-1:1,signalOffset:Math.random()*1.2,collisionResolved:false
     });
   }
 
@@ -146,6 +150,12 @@ function spawnRow(){
 }
 function drawObstacle(o){
  carShape(ctx,o.x,o.y,o.w,o.h,o.color,o.kind,o.damage,o.tilt,false);
+ const blink=(Math.sin(performance.now()/185+o.signalOffset*6)+1)/2;
+ if(blink>.52){
+   ctx.save();ctx.globalAlpha=.35+blink*.65;ctx.fillStyle='#ffad24';
+   ctx.shadowColor='#ff9d1c';ctx.shadowBlur=nightMix>.08?15:7;
+   roundedRect(ctx,o.x+o.signalSide*o.w*.31-3,o.y-o.h*.43-2,6,5,2);ctx.fill();ctx.restore();
+ }
  if(o.damage===5){
   for(let i=0;i<3;i++){let t=(performance.now()/700+i*.37)%1;ctx.globalAlpha=(1-t)*.24;ctx.fillStyle='#d5d9dc';ctx.beginPath();ctx.arc(o.x-8+i*7,o.y-o.h*.55-t*20,4+t*8,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;
  }
@@ -157,7 +167,14 @@ function drawParticles(dt){
  for(let p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=80*dt;p.life-=dt;ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();}
  ctx.globalAlpha=1;particles=particles.filter(p=>p.life>0);
 }
-function hit(a,b){return Math.abs(a.x-b.x)<(a.w+b.w)*.29&&Math.abs(a.y-b.y)<(a.h+b.h)*.34}
+function collisionType(a,b){
+ const ox=(a.w+b.w)/2-Math.abs(a.x-b.x),oy=(a.h+b.h)/2-Math.abs(a.y-b.y);
+ if(ox<=0||oy<=0)return null;
+ return (ox<Math.min(a.w,b.w)*.48||oy<Math.min(a.h,b.h)*.42)?'minor':'major';
+}
+function addScrape(){
+ for(let i=0;i<9;i++){let a=Math.random()*Math.PI*2,s=25+Math.random()*90;particles.push({x:player.x,y:player.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.18+Math.random()*.25,r:1+Math.random()*2.5,color:'#ffd36b'});}
+}
 
 // Sound effects: SFXMint CC0 1.0 clips (free for commercial use).
 // Multiple crash variations prevent the impact from sounding repetitive.
@@ -170,7 +187,7 @@ const crashSfx=[
 crashSfx.forEach(a=>{a.preload='auto';a.volume=.48;});
 const recordSfx=new Audio('https://sfxmint.com/dl/achievement-bell-01.mp3');
 recordSfx.preload='auto';recordSfx.volume=.45;
-const passSfx=new Audio('https://sfxmint.com/dl/car-pass-by-02.mp3');
+const passSfx=new Audio('sfxmint-arrow-flyby-02.wav');
 passSfx.preload='auto';passSfx.volume=.24;
 const engineStartSfx=new Audio('https://sfxmint.com/dl/car-engine-start-01.mp3');
 engineStartSfx.preload='auto';engineStartSfx.volume=.30;
@@ -265,8 +282,16 @@ function update(dt){
  player.x+=(player.target-player.x)*Math.min(1,dt*12);
  spawnTimer-=dt;if(spawnTimer<=0)spawnRow();
  for(let o of rows){o.y+=speed*dt;
-   if(!o.passPlayed && o.y>player.y-o.h*.45 && o.y<player.y+o.h*.45 && Math.abs(o.x-player.x)<player.w*2.7){o.passPlayed=true;playPassSound();}
-   if(hit(player,o)){running=false;player.damaged=true;shake=12;addCrash();playCrashSound();const isNewRecord=Math.floor(score)>best;if(isNewRecord){best=Math.floor(score);playNewRecordSound();}localStorage.setItem('yellowCarBest',best);bestEl.textContent=toFa(best);menuBest.textContent=toFa(best);showEnd(isNewRecord);break;}}
+    if(!o.passPlayed && o.y>player.y-o.h*.45 && o.y<player.y+o.h*.45 && Math.abs(o.x-player.x)<player.w*2.7){o.passPlayed=true;playPassSound();}
+    if(!o.collisionResolved){
+      const impact=collisionType(player,o);
+      if(impact==='minor'){
+        o.collisionResolved=true;score=Math.max(0,score-35);shake=Math.max(shake,2.5);addScrape();
+      }else if(impact==='major'){
+        o.collisionResolved=true;running=false;player.damaged=true;shake=12;addCrash();playCrashSound();const isNewRecord=Math.floor(score)>best;if(isNewRecord){best=Math.floor(score);playNewRecordSound();}localStorage.setItem('yellowCarBest',best);bestEl.textContent=toFa(best);menuBest.textContent=toFa(best);showEnd(isNewRecord);break;
+      }
+    }
+  }
  rows=rows.filter(o=>o.y<H+130);
 }
 function render(dt){
@@ -280,8 +305,8 @@ function render(dt){
 function loop(t){let dt=Math.min(.035,(t-last)/1000||0);last=t;update(dt);render(dt);requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 function start(){
- rows=[];particles=[];score=0;level=1;speed=285;spawnTimer=.36;previousGap=null;previousGapIndex=3;previousGapPattern=[];rowSpacing=420;levelToastTimer=1.6;
- headline.textContent='YELLOW RUSH';message.hidden=true;message.textContent='';recordBadge.hidden=true;
+ rows=[];particles=[];score=0;level=1;speed=285;spawnTimer=.36;previousGap=null;previousGapIndex=3;previousGapPattern=[];rowSpacing=420;levelToastTimer=1.6;nightMix=0;nightTarget=0;weatherPhase=0;if(weatherTag)weatherTag.textContent='☀️ DAY';
+ headline.textContent='YELLOW CRUSH';message.hidden=true;message.textContent='';recordBadge.hidden=true;
  document.querySelector('#panel .stats').innerHTML='<div class="stat"><span>BEST SCORE</span><strong id="menuBest">'+toFa(best)+'</strong></div><div class="stat"><span>LEVELS</span><strong>30</strong></div>';
  player.x=W/2;player.target=W/2;player.damaged=false;running=true;startGameAudio();
  levelTag.textContent='LEVEL 1';levelToast.textContent='LEVEL 1';levelToast.classList.add('show');
